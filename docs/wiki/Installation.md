@@ -12,17 +12,23 @@ Log into the target org, then open the install URL:
 
 | Org type | Install URL |
 |---|---|
-| Production / Developer Edition | https://login.salesforce.com/packaging/installPackage.apexp?p0=04tbm00000105K5AAI |
-| Sandbox | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm00000105K5AAI |
+| Production / Developer Edition | https://login.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000017n0DAAQ |
+| Sandbox | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000017n0DAAQ |
 
-These links install version 0.1.1 (v1.1.1). Get the latest `04t…` version Id from the [Releases page](https://github.com/cloudsmithy26/DeploymentLens/releases).
+> **Upgrading from 0.1.x?** Version 1.0.0 is a new package, so it can't
+> upgrade the earlier DeploymentLens package in place. Uninstall the old one
+> first (Setup → Installed Packages → DeploymentLens → Uninstall), then install
+> 1.0.0 and run the Setup Assistant again. You can keep your External Client
+> App: paste its key and secret and click **Connect**.
+
+These links install version 1.0.0. Get the latest `04t…` version Id from the [Releases page](https://github.com/cloudsmithy26/DeploymentLens/releases).
 Choose **Install for Admins Only** (recommended) — access is granted per-user
 via the permission set.
 
 CLI alternative:
 
 ```bash
-sf package install -p 04tbm00000105K5AAI -o TargetOrg -w 10
+sf package install -p 04tbm0000017n0DAAQ -o TargetOrg -w 10
 ```
 
 ## Assign access

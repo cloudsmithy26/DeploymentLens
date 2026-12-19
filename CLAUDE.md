@@ -171,8 +171,12 @@ change org config unless asked. If you test something in the org, clean it up.
 
 ## Packaging and releases
 
-- Unlocked package `DeploymentLens`. Versions are in `sfdx-project.json` (`versionNumber`,
-  `packageAliases`). See DEVELOPMENT.md for the create/promote commands.
+- Unlocked package `DeploymentLens` (`0Hobm000000AOPFCA4`, created 2026-12-19, starts at 1.0.0).
+  Versions are in `sfdx-project.json` (`versionNumber`, `packageAliases`). See DEVELOPMENT.md for
+  the create/promote commands. Dev Hub alias: `Devhub`.
+- The earlier package (`0Hobm00000055ThCAI`, versions 0.1.x) was renamed `DeploymentLens Legacy`;
+  its aliases are `DeploymentLens-Legacy*`. There is no upgrade path between the two packages:
+  orgs on 0.1.x must uninstall before installing 1.0.0. Don't build new versions of the legacy one.
 - After a new `04t` version, update both install URLs in README.md and add the alias to
   `packageAliases`. Release commits read `Release DeploymentLens <package version> (v<release>): <summary>`,
   for example `Release DeploymentLens 0.1.1.1 (v1.1.1): Setup Assistant copy fix`.

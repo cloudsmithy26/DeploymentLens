@@ -17,8 +17,8 @@ every failure message, without leaving Salesforce.
 ## See it in action
 
 This 24-second demo tests the connection in the Setup Assistant, opens
-DeploymentLens, changes how many deployments are shown, and drills into two
-deployments.
+DeploymentLens and shows the last 10 deployments, sorts a validation's
+components and opens its Apex test results, then opens a failed deployment.
 
 ![DeploymentLens demo: testing the connection, browsing recent deployments, and drilling into one](docs/media/demo.gif)
 
@@ -33,10 +33,11 @@ Deployment Id search to jump straight to any `0Af…` deployment.
 ### Deployment details
 
 Open a deployment to see each component in Success and Failure tabs, with
-its metadata type, API name, and failure message. Each Apex test method shows
-its outcome, runtime, and stack trace.
+its metadata type, API name, and failure message. Sort the Successes tab by
+Type, Name, File or Action. Each Apex test method shows its outcome, runtime,
+and stack trace.
 
-![Deployment details showing the Successes tab with each deployed component](docs/media/deployment-details.png)
+![Deployment details showing the Successes tab sorted by Name](docs/media/deployment-details.png)
 
 ---
 
@@ -46,8 +47,14 @@ Install into your org with one of the following URLs (log in first):
 
 | Org type | Install URL |
 |---|---|
-| Production / Developer Edition | https://login.salesforce.com/packaging/installPackage.apexp?p0=04tbm00000105K5AAI |
-| Sandbox | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm00000105K5AAI |
+| Production / Developer Edition | https://login.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000017n0DAAQ |
+| Sandbox | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000017n0DAAQ |
+
+> **Upgrading from 0.1.x?** Version 1.0.0 is a new package, so it can't
+> upgrade the earlier DeploymentLens package in place. Uninstall the old one
+> first (Setup → Installed Packages → DeploymentLens → Uninstall), then install
+> 1.0.0 and run the Setup Assistant again. You can keep your External Client
+> App: paste its key and secret and click **Connect**.
 
 After installing:
 
