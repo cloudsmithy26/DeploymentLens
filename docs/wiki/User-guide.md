@@ -1,10 +1,8 @@
 # User guide
 
-> Images on this page are illustrative mockups of the UI with sample data.
-
 ## Recent deployments dashboard
 
-<img alt="Recent deployments dashboard" src="https://github.com/user-attachments/assets/38b067c7-2abb-49af-8ecd-5718959a1935" />
+![Recent deployments dashboard showing deploys and validations](../media/deployment-list.png)
 
 Open the **DeploymentLens** tab. The table shows your most recent deployments:
 
@@ -26,7 +24,7 @@ Id and you want details.
 
 Click any deployment to open three tabs:
 
-<img alt="Component failures drill-down" src="https://github.com/user-attachments/assets/fafcfaab-d3e6-434c-bbfe-a357d8288e30" />
+![Successes tab sorted by Name](../media/deployment-details.png)
 
 - **Successes** — every component deployed, with metadata type, API name,
   file, and action (Created / Changed / Deleted / No change). Filter by name
@@ -38,13 +36,15 @@ Click any deployment to open three tabs:
 - **Apex Tests** — every test method that ran, with outcome, runtime, and for
   failures the message and stack trace. Failures sort first.
 
-<img alt="Apex test results" src="https://github.com/user-attachments/assets/6586f098-bbe4-4cb9-9418-580644c9fe38" />
+![Failures tab with a component error](../media/deployment-failures.png)
+
+![Apex Tests tab with each test method's outcome and runtime](../media/deployment-tests.png)
 
 **Back to deployments** returns to the dashboard.
 
 ## Setup Assistant
 
-<img alt="Setup Assistant" src="https://github.com/user-attachments/assets/45a3020b-1523-43d6-9f96-d1d4a822a6ea" />
+![Setup Assistant with the checklist complete and a successful connection test](../media/setup-assistant.png)
 
 Admins use the **DeploymentLens Setup** tab for the one-time org
 configuration: create one External Client App, paste its key and secret, and
