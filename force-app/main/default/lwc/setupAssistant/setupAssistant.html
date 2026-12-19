@@ -1,64 +1,85 @@
 <template>
     <lightning-card title="DeploymentLens — Setup Assistant" icon-name="standard:setup_assistant_step">
+        <lightning-button slot="actions" label="Refresh" icon-name="utility:refresh" onclick={load}
+            disabled={busy}></lightning-button>
         <div class="slds-var-p-horizontal_medium slds-var-p-bottom_medium">
             <p class="slds-var-m-bottom_medium slds-text-color_weak">
-                The External Credential and Named Credential are installed with the package.
-                Complete these three steps once per org, then test the connection.
+                DeploymentLens reads deployments through the Tooling API. The Named Credential and External
+                Credential come with the package, and this page points them at this org. You only create one
+                External Client App and paste its key and secret here.
             </p>
 
-            <template lwc:if={info}>
-                <div class="slds-text-heading_small slds-var-m-bottom_x-small">Step 1 — Create an External Client App</div>
+            <template lwc:if={state}>
+                <template lwc:if={state.message}>
+                    <div class="slds-box slds-theme_warning slds-var-m-bottom_medium">{state.message}</div>
+                </template>
+
+                <ul class="slds-var-m-bottom_medium">
+                    <template for:each={checklist} for:item="checklistItem">
+                        <li key={checklistItem.label} class="slds-var-m-bottom_xx-small">
+                            <lightning-icon icon-name={checklistItem.icon} variant={checklistItem.variant}
+                                size="x-small" class="slds-var-m-right_x-small"></lightning-icon>
+                            {checklistItem.label}
+                        </li>
+                    </template>
+                </ul>
+
+                <div class="slds-text-heading_small slds-var-m-bottom_x-small">Step 1 — Create the External Client App</div>
                 <ol class="slds-list_ordered slds-var-m-bottom_small">
-                    <li>Setup → <b>External Client App Manager</b> → New.</li>
-                    <li>External Client App Name: <b>DeploymentLens</b>. Contact Email: your email.</li>
-                    <li>Expand <b>API (Enable OAuth Settings)</b> and check <b>Enable OAuth</b>.</li>
-                    <li>Callback URL — paste (required field, unused by this flow):</li>
+                    <li>Setup → <b>External Client App Manager</b> → <b>New External Client App</b>.</li>
+                    <li>Name: <b>DeploymentLens</b>. Contact email: yours. Distribution State: <b>Local</b>.</li>
+                    <li>Expand <b>API (Enable OAuth Settings)</b>, check <b>Enable OAuth</b>, and paste this Callback URL (required, not used):</li>
                 </ol>
-                <div class="slds-box slds-box_x-small slds-var-m-vertical_x-small value-row">
-                    <code>{info.callbackUrl}</code>
+                <div class="slds-box slds-box_x-small slds-var-m-bottom_small value-row">
+                    <code>{state.callbackUrl}</code>
                     <lightning-button-icon icon-name="utility:copy_to_clipboard" alternative-text="Copy"
-                        data-value={info.callbackUrl} onclick={handleCopy}></lightning-button-icon>
+                        data-value={state.callbackUrl} onclick={handleCopy}></lightning-button-icon>
                 </div>
-                <ol class="slds-list_ordered slds-var-m-bottom_small" start="5">
-                    <li>OAuth Scopes → add <b>Manage user data via APIs (api)</b>.</li>
-                    <li>Flow Enablement → check <b>Client Credentials Flow</b>. Keep everything else default. Click <b>Create</b>.</li>
-                    <li>Open the app's <b>Policies</b> tab → Edit → OAuth Flows and External Client App Enhancements → check <b>Enable Client Credentials Flow</b> and set <b>Run As</b> to an admin user. Save.</li>
-                    <li>Back on Settings, open <b>Consumer Key and Secret</b> and copy both values. Wait 5–10 minutes before step 4 — new apps propagate slowly.</li>
+                <ol class="slds-list_ordered slds-var-m-bottom_medium" start="4">
+                    <li>OAuth Scopes: add <b>Manage user data via APIs (api)</b>.</li>
+                    <li>Flow Enablement: check <b>Enable Client Credentials Flow</b>. Click <b>Create</b>.</li>
+                    <li><b>Policies</b> tab → Edit → OAuth Policies: check <b>Enable Client Credentials Flow</b> and set <b>Run As</b> to an admin user. Save.</li>
+                    <li><b>Settings</b> tab → OAuth Settings → <b>Consumer Key and Secret</b>. Copy both.</li>
                 </ol>
 
-                <div class="slds-text-heading_small slds-var-m-top_medium slds-var-m-bottom_x-small">Step 2 — Point the External Credential at this org</div>
-                <p>Setup → Named Credentials → <b>External Credentials</b> tab →
-                <b>DeploymentLens Self EC</b> → Edit. Set the token endpoint to:</p>
-                <div class="slds-box slds-box_x-small slds-var-m-vertical_x-small value-row">
-                    <code>{info.tokenEndpoint}</code>
-                    <lightning-button-icon icon-name="utility:copy_to_clipboard" alternative-text="Copy"
-                        data-value={info.tokenEndpoint} onclick={handleCopy}></lightning-button-icon>
+                <div class="slds-text-heading_small slds-var-m-bottom_x-small">Step 2 — Paste the key and secret, then connect</div>
+                <div class="slds-grid slds-gutters slds-wrap slds-var-m-bottom_small">
+                    <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2">
+                        <lightning-input label="Consumer Key" value={clientId} onchange={handleKeyChange}
+                            placeholder={keyPlaceholder}></lightning-input>
+                    </div>
+                    <div class="slds-col slds-size_1-of-1 slds-medium-size_1-of-2">
+                        <lightning-input type="password" label="Consumer Secret" value={clientSecret}
+                            onchange={handleSecretChange} placeholder={keyPlaceholder}></lightning-input>
+                    </div>
                 </div>
-                <p>Then edit the <b>Admin</b> principal and paste the consumer key (Client Id)
-                and consumer secret (Client Secret) from step 1.</p>
+                <lightning-button variant="brand" label="Connect" onclick={handleConnect}
+                    disabled={busy}></lightning-button>
+                <lightning-button class="slds-var-m-left_x-small" label="Test connection" onclick={handleTest}
+                    disabled={busy}></lightning-button>
+                <p class="slds-text-color_weak slds-var-m-top_x-small">
+                    New External Client Apps take 2–10 minutes to become active. If the test reports
+                    <code>invalid_client_id</code>, wait and click Test connection again.
+                </p>
 
-                <div class="slds-text-heading_small slds-var-m-top_medium slds-var-m-bottom_x-small">Step 3 — Point the Named Credential at this org</div>
-                <p>Setup → Named Credentials → <b>DeploymentLens Self</b> → Edit. Set URL to:</p>
-                <div class="slds-box slds-box_x-small slds-var-m-vertical_x-small value-row">
-                    <code>{info.orgUrl}</code>
-                    <lightning-button-icon icon-name="utility:copy_to_clipboard" alternative-text="Copy"
-                        data-value={info.orgUrl} onclick={handleCopy}></lightning-button-icon>
-                </div>
+                <template lwc:if={hasResults}>
+                    <ul class="slds-var-m-top_medium">
+                        <template for:each={results} for:item="stepResult">
+                            <li key={stepResult.key} class={stepResult.boxClass}>
+                                <p><b>{stepResult.step}</b>: {stepResult.detail}</p>
+                                <template lwc:if={stepResult.advice}>
+                                    <p class="slds-var-m-top_xx-small">{stepResult.advice}</p>
+                                </template>
+                            </li>
+                        </template>
+                    </ul>
+                </template>
             </template>
 
+            <template lwc:if={busy}>
+                <lightning-spinner alternative-text="Working" size="small"></lightning-spinner>
+            </template>
             <div class="copy-host" lwc:dom="manual"></div>
-
-            <div class="slds-var-m-top_medium">
-                <lightning-button variant="brand" label="Test connection" onclick={handleTest}
-                    disabled={testing}></lightning-button>
-            </div>
-
-            <template lwc:if={testResult}>
-                <div class={resultBoxClass}>
-                    <p><b>{testResult.status}</b> — {testResult.detail}</p>
-                    <p class="slds-var-m-top_xx-small">{testResult.hint}</p>
-                </div>
-            </template>
         </div>
     </lightning-card>
 </template>

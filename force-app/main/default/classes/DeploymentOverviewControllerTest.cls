@@ -1,21 +1,25 @@
 /**
- * @description Unit tests for DeploymentOverviewController.
- * Uses HttpCalloutMock; no org data dependencies.
+ * @description Unit tests for DeploymentOverviewController and the service, selector and
+ * callout client behind it. Uses HttpCalloutMock; no org data dependencies.
  */
 @IsTest
 private class DeploymentOverviewControllerTest {
 
     private static final String DEPLOY_ID = '0Af000000000001AAA';
+    private static final String NO_ACCESS_LAST_NAME = 'DeploymentLensNoAccess';
+    private static final String WITH_ACCESS_LAST_NAME = 'DeploymentLensWithAccess';
+    private static final Integer BULK_COMPONENT_COUNT = 200;
 
     static {
-        // Tests run without the permission set assigned; bypass the gate and
-        // verify the gate itself in accessCheckBlocksUnpermittedUsers().
+        // Most tests run without the permission set assigned; bypass the gate here and
+        // verify the gate itself in the permission tests below.
         DeploymentOverviewController.bypassAccessCheck = true;
     }
 
     private class ApiMock implements HttpCalloutMock {
         Integer statusCode;
         String body;
+        String redirectLocation;
         ApiMock(Integer statusCode, String body) {
             this.statusCode = statusCode;
             this.body = body;
@@ -24,6 +28,9 @@ private class DeploymentOverviewControllerTest {
             HttpResponse mockResponse = new HttpResponse();
             mockResponse.setStatusCode(statusCode);
             mockResponse.setHeader('Content-Type', 'application/json');
+            if (redirectLocation != null) {
+                mockResponse.setHeader('Location', redirectLocation);
+            }
             mockResponse.setBody(body);
             return mockResponse;
         }
@@ -50,6 +57,39 @@ private class DeploymentOverviewControllerTest {
         }
     }
 
+    private class FailingCalloutMock implements HttpCalloutMock {
+        public HttpResponse respond(HttpRequest calloutRequest) {
+            throw new CalloutException('Unable to tunnel through proxy');
+        }
+    }
+
+    @TestSetup
+    static void createUsers() {
+        Profile standardUserProfile = [SELECT Id FROM Profile WHERE Name = 'Standard User' WITH USER_MODE LIMIT 1];
+        User userWithoutAccess = buildUser(standardUserProfile.Id, NO_ACCESS_LAST_NAME);
+        User userWithAccess = buildUser(standardUserProfile.Id, WITH_ACCESS_LAST_NAME);
+        insert as user new List<User>{ userWithoutAccess, userWithAccess };
+
+        PermissionSet deploymentLensPermissionSet =
+            [SELECT Id FROM PermissionSet WHERE Name = 'Deployment_Overview_User' WITH USER_MODE LIMIT 1];
+        insert as user new PermissionSetAssignment(
+            AssigneeId = userWithAccess.Id, PermissionSetId = deploymentLensPermissionSet.Id);
+    }
+
+    private static User buildUser(Id profileId, String lastName) {
+        return new User(
+            Alias = lastName.left(8), LastName = lastName,
+            Email = lastName.toLowerCase() + '@example.com',
+            Username = lastName.toLowerCase() + DateTime.now().getTime() + '@example.com',
+            ProfileId = profileId, EmailEncodingKey = 'UTF-8',
+            LanguageLocaleKey = 'en_US', LocaleSidKey = 'en_US',
+            TimeZoneSidKey = 'America/Los_Angeles');
+    }
+
+    private static User findUser(String lastName) {
+        return [SELECT Id FROM User WHERE LastName = :lastName WITH USER_MODE LIMIT 1];
+    }
+
     private static String toolingQueryBody() {
         return '{"size":1,"records":[{"Id":"' + DEPLOY_ID + '","Status":"Succeeded",'
             + '"CheckOnly":false,"CreatedDate":"2026-08-01T10:00:00.000+0000",'
@@ -67,7 +107,9 @@ private class DeploymentOverviewControllerTest {
             + '"numberTestsTotal":2,"numberTestErrors":1,'
             + '"details":{'
             + '"componentSuccesses":[{"componentType":"ApexClass","fullName":"MyService",'
-            + '"fileName":"classes/MyService.cls","created":false,"changed":true,"deleted":false}],'
+            + '"fileName":"classes/MyService.cls","created":false,"changed":true,"deleted":false},'
+            + '{"componentType":"","fullName":"package.xml","fileName":"package.xml",'
+            + '"created":false,"changed":true,"deleted":false}],'
             + '"componentFailures":[{"componentType":"ApexTrigger","fullName":"MyTrigger",'
             + '"fileName":"triggers/MyTrigger.trigger","problem":"Compile error",'
             + '"problemType":"Error","created":false,"changed":false,"deleted":false}],'
@@ -77,34 +119,67 @@ private class DeploymentOverviewControllerTest {
             + '"message":"Assertion failed","stackTrace":"line 42","time":88.0}]}}}}';
     }
 
+    private static String bulkDeployRequestBody() {
+        List<String> listComponentJson = new List<String>();
+        for (Integer componentIndex = 0; componentIndex < BULK_COMPONENT_COUNT; componentIndex++) {
+            listComponentJson.add('{"componentType":"ApexClass","fullName":"Class' + componentIndex
+                + '","created":true}');
+        }
+        return '{"deployResult":{"id":"' + DEPLOY_ID + '","status":"Succeeded",'
+            + '"numberComponentsTotal":' + BULK_COMPONENT_COUNT + ','
+            + '"details":{"componentSuccesses":[' + String.join(listComponentJson, ',') + ']}}}';
+    }
+
+    private static String expectHandledException(String deploymentId) {
+        try {
+            DeploymentOverviewController.getDeploymentDetails(deploymentId);
+        } catch (AuraHandledException handledException) {
+            return handledException.getMessage();
+        }
+        Assert.fail('Expected an AuraHandledException');
+        return null;
+    }
+
     @IsTest
     static void recentDeploymentsParsesToolingResponse() {
         Test.setMock(HttpCalloutMock.class, new ApiMock(200, toolingQueryBody()));
         Test.startTest();
         List<DeploymentSummary> listDeployments = DeploymentOverviewController.getRecentDeployments(10);
         Test.stopTest();
-        System.assertEquals(1, listDeployments.size());
-        System.assertEquals('Succeeded', listDeployments[0].status);
-        System.assertEquals('Ven Reddy', listDeployments[0].createdByName);
-        System.assertEquals(12, listDeployments[0].componentsTotal);
+        Assert.areEqual(1, listDeployments.size(), 'One record in the response must give one row');
+        Assert.areEqual('Succeeded', listDeployments[0].status, 'Status must be mapped');
+        Assert.areEqual('Ven Reddy', listDeployments[0].createdByName, 'CreatedBy.Name must be mapped');
+        Assert.areEqual(12, listDeployments[0].componentsTotal, 'Component total must be mapped');
+        Assert.isFalse(listDeployments[0].checkOnly, 'CheckOnly false must map to a deploy');
     }
 
     @IsTest
     static void recentDeploymentsClampsInvalidLimit() {
         Test.setMock(HttpCalloutMock.class, new ApiMock(200, toolingQueryBody()));
         Test.startTest();
-        List<DeploymentSummary> listDeployments = DeploymentOverviewController.getRecentDeployments(9999);
+        List<DeploymentSummary> listOversizedLimit = DeploymentOverviewController.getRecentDeployments(9999);
+        List<DeploymentSummary> listNullLimit = DeploymentOverviewController.getRecentDeployments(null);
         Test.stopTest();
-        System.assertEquals(1, listDeployments.size(), 'Clamped limit must still return data');
+        Assert.areEqual(1, listOversizedLimit.size(), 'Clamped limit must still return data');
+        Assert.areEqual(1, listNullLimit.size(), 'A missing limit must fall back to the default');
+    }
+
+    @IsTest
+    static void recentDeploymentsHandlesResponseWithoutRecords() {
+        Test.setMock(HttpCalloutMock.class, new ApiMock(200, '{"size":0}'));
+        Test.startTest();
+        List<DeploymentSummary> listDeployments = DeploymentOverviewController.getRecentDeployments(5);
+        Test.stopTest();
+        Assert.isTrue(listDeployments.isEmpty(), 'A response without records must give an empty list');
     }
 
     @IsTest
     static void findDeploymentByIdReturnsRow() {
         Test.setMock(HttpCalloutMock.class, new ApiMock(200, toolingQueryBody()));
         Test.startTest();
-        List<DeploymentSummary> listDeployments = DeploymentOverviewController.findDeploymentById(DEPLOY_ID);
+        List<DeploymentSummary> listDeployments = DeploymentOverviewController.findDeploymentById('  ' + DEPLOY_ID + ' ');
         Test.stopTest();
-        System.assertEquals(DEPLOY_ID, listDeployments[0].id);
+        Assert.areEqual(DEPLOY_ID, listDeployments[0].id, 'Search must return the matching deployment');
     }
 
     @IsTest
@@ -113,50 +188,77 @@ private class DeploymentOverviewControllerTest {
         Test.startTest();
         DeploymentDetail deploymentDetail = DeploymentOverviewController.getDeploymentDetails(DEPLOY_ID);
         Test.stopTest();
-        System.assertEquals(1, deploymentDetail.componentSuccesses.size());
-        System.assertEquals(1, deploymentDetail.componentFailures.size());
-        System.assertEquals('Compile error', deploymentDetail.componentFailures[0].problem);
-        System.assertEquals(1, deploymentDetail.testSuccesses.size());
-        System.assertEquals(1, deploymentDetail.testFailures.size());
-        System.assertEquals('Fail', deploymentDetail.testFailures[0].outcome);
+        Assert.areEqual(1, deploymentDetail.componentSuccesses.size(),
+            'package.xml has no component type and must not be listed as a component');
+        Assert.areEqual('MyService', deploymentDetail.componentSuccesses[0].fullName, 'The real component must stay');
+        Assert.areEqual(1, deploymentDetail.componentFailures.size(), 'One component failure expected');
+        Assert.areEqual('Compile error', deploymentDetail.componentFailures[0].problem, 'Problem must be mapped');
+        Assert.areEqual(1, deploymentDetail.testSuccesses.size(), 'One test success expected');
+        Assert.areEqual(1, deploymentDetail.testFailures.size(), 'One test failure expected');
+        Assert.areEqual('Fail', deploymentDetail.testFailures[0].outcome, 'Failures must be marked Fail');
+        Assert.areEqual(123.4, deploymentDetail.testSuccesses[0].timeMs, 'Test time must be mapped');
+    }
+
+    @IsTest
+    static void detailsParseBulkPayload() {
+        Test.setMock(HttpCalloutMock.class, new ApiMock(200, bulkDeployRequestBody()));
+        Test.startTest();
+        DeploymentDetail deploymentDetail = DeploymentOverviewController.getDeploymentDetails(DEPLOY_ID);
+        Test.stopTest();
+        Assert.areEqual(BULK_COMPONENT_COUNT, deploymentDetail.componentSuccesses.size(),
+            'Every component in a large deployment must be returned');
+        Assert.isTrue(deploymentDetail.testSuccesses.isEmpty(), 'No runTestResult must give no tests');
+    }
+
+    @IsTest
+    static void detailsWithoutDeployResultThrow() {
+        Test.setMock(HttpCalloutMock.class, new ApiMock(200, '{"somethingElse":{}}'));
+        Test.startTest();
+        String errorMessage = expectHandledException(DEPLOY_ID);
+        Test.stopTest();
+        Assert.isTrue(errorMessage.contains('Unexpected response shape'), 'Got: ' + errorMessage);
     }
 
     @IsTest
     static void invalidDeploymentIdIsRejected() {
-        Boolean threw = false;
-        try {
-            DeploymentOverviewController.getDeploymentDetails('001abcDEF');
-        } catch (AuraHandledException handledException) {
-            threw = true;
-        }
-        System.assert(threw, 'Non-0Af Ids must be rejected before any callout');
+        String errorMessage = expectHandledException('001abcDEF');
+        Assert.isTrue(errorMessage.contains('Invalid deployment Id'),
+            'Non-0Af Ids must be rejected before any callout. Got: ' + errorMessage);
     }
 
     @IsTest
     static void accessCheckBlocksUnpermittedUsers() {
-        Profile standardUserProfile = [SELECT Id FROM Profile WHERE Name = 'Standard User' LIMIT 1];
-        User noPerm = new User(
-            Alias = 'noperm', LastName = 'NoPerm',
-            Email = 'noperm@example.com',
-            Username = 'noperm' + DateTime.now().getTime() + '@example.com',
-            ProfileId = standardUserProfile.Id, EmailEncodingKey = 'UTF-8',
-            LanguageLocaleKey = 'en_US', LocaleSidKey = 'en_US',
-            TimeZoneSidKey = 'America/Los_Angeles');
-        insert noPerm;
-
         Test.setMock(HttpCalloutMock.class, new ApiMock(200, toolingQueryBody()));
-        Boolean threw = false;
-        System.runAs(noPerm) {
+        String errorMessage;
+        System.runAs(findUser(NO_ACCESS_LAST_NAME)) {
             DeploymentOverviewController.bypassAccessCheck = false;
             try {
                 DeploymentOverviewController.getRecentDeployments(5);
+                Assert.fail('Users without the custom permission must be blocked');
             } catch (AuraHandledException handledException) {
-                threw = true;
+                errorMessage = handledException.getMessage();
             } finally {
                 DeploymentOverviewController.bypassAccessCheck = true;
             }
         }
-        System.assert(threw, 'Users without the custom permission must be blocked');
+        Assert.isTrue(errorMessage.contains('DeploymentLens User permission set'), 'Got: ' + errorMessage);
+    }
+
+    @IsTest
+    static void accessCheckAllowsPermittedUsers() {
+        Test.setMock(HttpCalloutMock.class, new ApiMock(200, toolingQueryBody()));
+        List<DeploymentSummary> listDeployments;
+        System.runAs(findUser(WITH_ACCESS_LAST_NAME)) {
+            DeploymentOverviewController.bypassAccessCheck = false;
+            try {
+                Test.startTest();
+                listDeployments = DeploymentOverviewController.getRecentDeployments(5);
+                Test.stopTest();
+            } finally {
+                DeploymentOverviewController.bypassAccessCheck = true;
+            }
+        }
+        Assert.areEqual(1, listDeployments.size(), 'Users with the permission set must see deployments');
     }
 
     @IsTest
@@ -166,21 +268,42 @@ private class DeploymentOverviewControllerTest {
         Test.startTest();
         List<DeploymentSummary> listDeployments = DeploymentOverviewController.getRecentDeployments(5);
         Test.stopTest();
-        System.assertEquals(2, flakyMock.callCount, 'A 401 must trigger exactly one retry');
-        System.assertEquals(1, listDeployments.size(), 'The retried callout must still return data');
+        Assert.areEqual(2, flakyMock.callCount, 'A 401 must trigger exactly one retry');
+        Assert.areEqual(1, listDeployments.size(), 'The retried callout must still return data');
+    }
+
+    @IsTest
+    static void redirectNamesTheWrongHost() {
+        ApiMock redirectMock = new ApiMock(302, '');
+        redirectMock.redirectLocation = 'https://example.lightning.force.com';
+        Test.setMock(HttpCalloutMock.class, redirectMock);
+        Test.startTest();
+        String errorMessage = expectHandledException(DEPLOY_ID);
+        Test.stopTest();
+        Assert.isTrue(errorMessage.contains('Named Credential URL host is wrong'), 'Got: ' + errorMessage);
+    }
+
+    @IsTest
+    static void calloutExceptionIsReported() {
+        Test.setMock(HttpCalloutMock.class, new FailingCalloutMock());
+        Test.startTest();
+        String errorMessage = expectHandledException(DEPLOY_ID);
+        Test.stopTest();
+        Assert.isTrue(errorMessage.startsWith('Callout failed'), 'Got: ' + errorMessage);
     }
 
     @IsTest
     static void non200ResponseThrowsHandledException() {
         Test.setMock(HttpCalloutMock.class, new ApiMock(500, '{"message":"boom"}'));
-        Boolean threw = false;
+        String errorMessage;
         Test.startTest();
         try {
             DeploymentOverviewController.getRecentDeployments(5);
+            Assert.fail('Non-200 responses must surface as AuraHandledException');
         } catch (AuraHandledException handledException) {
-            threw = true;
+            errorMessage = handledException.getMessage();
         }
         Test.stopTest();
-        System.assert(threw, 'Non-200 responses must surface as AuraHandledException');
+        Assert.isTrue(errorMessage.contains('HTTP 500'), 'Got: ' + errorMessage);
     }
 }

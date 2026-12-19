@@ -16,16 +16,21 @@ sf org open
 ```
 
 Note: a Developer Edition Dev Hub allows 3 active scratch orgs and ~6 creates
-per day. After deploying, complete the credential setup via the DeploymentLens
-Setup tab (see README steps 2–4) — the app shows no data until then, and a
+per day. After deploying, create the External Client App and click
+Connect on the DeploymentLens Setup tab (README steps 2–3) — the app shows no data until then, and a
 fresh scratch org has no deployment history until you deploy something.
 
 ## Architecture
 
 - LWC `deploymentOverview` (container; row limit configurable in App Builder)
   → `deploymentList` / `deploymentDetail`; `setupAssistant` backs the Setup tab.
-- Apex `DeploymentOverviewController`: recent list via Tooling API
-  `DeployRequest` query; drill-down via
+- Apex `DeploymentOverviewController` (access check, input validation) →
+  `DeploymentOverviewService` → `DeploymentRequestSelector` (Tooling API
+  `DeployRequest` queries) and `DeploymentOverviewCalloutClient` (all HTTP).
+  `DeploymentOverviewSetupController` → `DeploymentOverviewSetupService`, which
+  repoints the packaged credentials with `ConnectApi.NamedCredentials` (wrapped
+  in `DeploymentOverviewCredentialGateway`) when the admin clicks Connect.
+  Recent list via Tooling API `DeployRequest` query; drill-down via
   `GET /services/data/v67.0/metadata/deployRequest/{id}?includeDetails=true`
   (payload key: `deployResult`). All callouts go through the
   `Deployment_Overview_Self` Named Credential — no session Ids
@@ -55,4 +60,7 @@ must be passed at version create).
 
 If the packaged External/Named Credential XML is rejected on deploy (schema
 varies slightly by release), delete those two files and create both records
-manually in Setup with the same API names — the Setup Assistant works either way.
+manually in Setup with the same API names (External Credential: OAuth, Client
+Credentials with Client Secret Flow, a named principal called `Admin`; add that
+principal to the `Deployment_Overview_User` permission set). Connect works
+either way.

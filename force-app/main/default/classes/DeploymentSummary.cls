@@ -16,6 +16,11 @@ public with sharing class DeploymentSummary {
     @AuraEnabled public Integer testsCompleted;
     @AuraEnabled public Integer testErrors;
 
+    /**
+     * @description Builds a summary row from one Tooling API DeployRequest record.
+     * @param mapDeployRecord the record as an untyped map
+     * @return the summary row
+     */
     public static DeploymentSummary fromToolingRecord(Map<String, Object> mapDeployRecord) {
         DeploymentSummary deploymentSummary = new DeploymentSummary();
         deploymentSummary.id = (String) mapDeployRecord.get('Id');

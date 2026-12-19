@@ -29,6 +29,10 @@
                     key-field="key"
                     data={filteredSuccesses}
                     columns={successColumns}
+                    sorted-by={successSortedBy}
+                    sorted-direction={successSortDirection}
+                    default-sort-direction="asc"
+                    onsort={handleSuccessSort}
                     hide-checkbox-column>
                 </lightning-datatable>
             </lightning-tab>
