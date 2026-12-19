@@ -11,8 +11,8 @@ function isRetryableAuthError(error) {
     return message.includes('401') || message.includes('INVALID_SESSION_ID');
 }
 
-function delay(ms) {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+function delay(delayMs) {
+    return new Promise((resolve) => setTimeout(resolve, delayMs));
 }
 
 export async function callApexWithRetry(apexFunction, params) {

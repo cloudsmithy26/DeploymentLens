@@ -3,11 +3,23 @@ import getDeploymentDetails from '@salesforce/apex/DeploymentOverviewController.
 import { callApexWithRetry } from 'c/apexCalloutRetry';
 
 const SUCCESS_COLUMNS = [
-    { label: 'Type', fieldName: 'componentType', initialWidth: 180 },
-    { label: 'Name', fieldName: 'fullName' },
-    { label: 'File', fieldName: 'fileName' },
-    { label: 'Action', fieldName: 'action', initialWidth: 110 }
+    { label: 'Type', fieldName: 'componentType', initialWidth: 180, sortable: true },
+    { label: 'Name', fieldName: 'fullName', sortable: true },
+    { label: 'File', fieldName: 'fileName', sortable: true },
+    { label: 'Action', fieldName: 'action', initialWidth: 110, sortable: true }
 ];
+
+const SORT_ASCENDING = 'asc';
+
+// Case-insensitive, natural ("Class2" before "Class10"); blank values sort last.
+function compareText(firstValue, secondValue) {
+    const firstText = firstValue || '';
+    const secondText = secondValue || '';
+    if (!firstText || !secondText) {
+        return firstText ? -1 : secondText ? 1 : 0;
+    }
+    return firstText.localeCompare(secondText, undefined, { sensitivity: 'base', numeric: true });
+}
 
 const FAILURE_COLUMNS = [
     { label: 'Type', fieldName: 'componentType', initialWidth: 180 },
@@ -34,6 +46,8 @@ export default class DeploymentDetail extends LightningElement {
     error;
     isLoading = false;
     filterTerm = '';
+    successSortedBy;
+    successSortDirection = SORT_ASCENDING;
 
     _deploymentId;
 
@@ -54,35 +68,53 @@ export default class DeploymentDetail extends LightningElement {
     }
 
     get successes() {
-        return (this.detail?.componentSuccesses || []).map((c, i) => ({
-            ...c,
-            key: `s-${i}`,
-            action: c.created ? 'Created' : c.deleted ? 'Deleted' : c.changed ? 'Changed' : 'No change'
+        return (this.detail?.componentSuccesses || []).map((component, index) => ({
+            ...component,
+            key: `s-${index}`,
+            action: component.created ? 'Created'
+                : component.deleted ? 'Deleted'
+                : component.changed ? 'Changed'
+                : 'No change'
         }));
     }
 
     get filteredSuccesses() {
         const term = this.filterTerm.toLowerCase();
-        if (!term) { return this.successes; }
-        return this.successes.filter(
-            (c) =>
-                (c.fullName || '').toLowerCase().includes(term) ||
-                (c.componentType || '').toLowerCase().includes(term)
+        const matchingSuccesses = !term ? this.successes : this.successes.filter(
+            (component) =>
+                (component.fullName || '').toLowerCase().includes(term) ||
+                (component.componentType || '').toLowerCase().includes(term)
         );
+        return this.sortComponents(matchingSuccesses);
+    }
+
+    sortComponents(listComponents) {
+        if (!this.successSortedBy) { return listComponents; }
+        const sortField = this.successSortedBy;
+        const directionFactor = this.successSortDirection === SORT_ASCENDING ? 1 : -1;
+        // Ties keep the next column's order so equal Types are grouped by Name.
+        return [...listComponents].sort((firstComponent, secondComponent) =>
+            directionFactor * compareText(firstComponent[sortField], secondComponent[sortField])
+            || compareText(firstComponent.fullName, secondComponent.fullName));
+    }
+
+    handleSuccessSort(event) {
+        this.successSortedBy = event.detail.fieldName;
+        this.successSortDirection = event.detail.sortDirection;
     }
 
     get failures() {
-        return (this.detail?.componentFailures || []).map((c, i) => ({ ...c, key: `f-${i}` }));
+        return (this.detail?.componentFailures || []).map((component, index) => ({ ...component, key: `f-${index}` }));
     }
 
     get tests() {
-        const pass = (this.detail?.testSuccesses || []).map((t, i) => ({
-            ...t, key: `tp-${i}`, outcomeClass: 'slds-text-color_success'
+        const passedTests = (this.detail?.testSuccesses || []).map((testResult, index) => ({
+            ...testResult, key: `tp-${index}`, outcomeClass: 'slds-text-color_success'
         }));
-        const fail = (this.detail?.testFailures || []).map((t, i) => ({
-            ...t, key: `tf-${i}`, outcomeClass: 'slds-text-color_error'
+        const failedTests = (this.detail?.testFailures || []).map((testResult, index) => ({
+            ...testResult, key: `tf-${index}`, outcomeClass: 'slds-text-color_error'
         }));
-        return [...fail, ...pass];
+        return [...failedTests, ...passedTests];
     }
 
     get successTabLabel() { return `Successes (${this.successes.length})`; }
@@ -99,8 +131,9 @@ export default class DeploymentDetail extends LightningElement {
         this.detail = undefined;
         try {
             this.detail = await callApexWithRetry(getDeploymentDetails, { deploymentId: this._deploymentId });
-        } catch (e) {
-            this.error = (e && e.body && e.body.message) || 'Unable to load deployment detail.';
+        } catch (caughtError) {
+            this.error = (caughtError && caughtError.body && caughtError.body.message)
+                || 'Unable to load deployment detail.';
         } finally {
             this.isLoading = false;
         }

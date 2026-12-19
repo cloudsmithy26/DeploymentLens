@@ -17,8 +17,8 @@ every failure message, without leaving Salesforce.
 ## See it in action
 
 This 24-second demo tests the connection in the Setup Assistant, opens
-DeploymentLens, changes how many deployments are shown, and drills into two
-deployments.
+DeploymentLens and shows the last 10 deployments, sorts a validation's
+components and opens its Apex test results, then opens a failed deployment.
 
 ![DeploymentLens demo: testing the connection, browsing recent deployments, and drilling into one](docs/media/demo.gif)
 
@@ -33,10 +33,11 @@ Deployment Id search to jump straight to any `0Af…` deployment.
 ### Deployment details
 
 Open a deployment to see each component in Success and Failure tabs, with
-its metadata type, API name, and failure message. Each Apex test method shows
-its outcome, runtime, and stack trace.
+its metadata type, API name, and failure message. Sort the Successes tab by
+Type, Name, File or Action. Each Apex test method shows its outcome, runtime,
+and stack trace.
 
-![Deployment details showing the Successes tab with each deployed component](docs/media/deployment-details.png)
+![Deployment details showing the Successes tab sorted by Name](docs/media/deployment-details.png)
 
 ---
 
@@ -46,81 +47,72 @@ Install into your org with one of the following URLs (log in first):
 
 | Org type | Install URL |
 |---|---|
-| Production / Developer Edition | https://login.salesforce.com/packaging/installPackage.apexp?p0=04tbm00000105K5AAI |
-| Sandbox | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm00000105K5AAI |
+| Production / Developer Edition | https://login.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000017n0DAAQ |
+| Sandbox | https://test.salesforce.com/packaging/installPackage.apexp?p0=04tbm0000017n0DAAQ |
+
+> **Upgrading from 0.1.x?** Version 1.0.0 is a new package, so it can't
+> upgrade the earlier DeploymentLens package in place. Uninstall the old one
+> first (Setup → Installed Packages → DeploymentLens → Uninstall), then install
+> 1.0.0 and run the Setup Assistant again. You can keep your External Client
+> App: paste its key and secret and click **Connect**.
 
 After installing:
 
 1. **Assign the permission set**: Setup → Permission Sets →
    **DeploymentLens User** → Manage Assignments → add your users.
 2. **Open the Setup Assistant**: App Launcher → **DeploymentLens Setup**.
-   It shows your org's exact configuration values with copy buttons and a
-   Test connection button — keep it open for steps 2–4.
+   It shows a checklist, the Callback URL with a copy button, and the
+   Connect and Test connection buttons — keep it open for steps 2–3.
 
 ![Setup Assistant showing org-specific values with copy buttons and a successful connection test](docs/media/setup-assistant.png)
 
 ## Step 2 — Create an External Client App
 
-Setup → **External Client App Manager** → **New**:
+This is the only thing you create by hand. Setup → **External Client App
+Manager** → **New External Client App**:
 
-1. External Client App Name: **DeploymentLens**. Contact Email: your email.
-2. Expand **API (Enable OAuth Settings)** and select the checkbox **Enable OAuth**.
-3. **Callback URL**: copy the value from the DeploymentLens Setup screen
-   (the field is required but unused by this flow).
-4. **OAuth Scopes** → from Available OAuth Scopes, add
-   **Manage user data via APIs (api)**.
-5. **Flow Enablement** → select **Client Credentials Flow**.
-6. Keep everything else default and click **Create**.
+1. Name: **DeploymentLens**. Contact Email: your email. Distribution State: **Local**.
+2. Expand **API (Enable OAuth Settings)** and select **Enable OAuth**.
+3. **Callback URL**: copy the value from the Setup Assistant (the field is
+   required but unused by this flow).
+4. **OAuth Scopes**: add **Manage user data via APIs (api)**.
+5. **Flow Enablement**: select **Enable Client Credentials Flow**. Click **Create**.
+6. **Policies** tab → **Edit** → OAuth Policies: select **Enable Client
+   Credentials Flow** and set **Run As** to an admin user. Save.
+7. **Settings** tab → OAuth Settings → **Consumer Key and Secret**: copy both.
 
-Then configure the policies (a separate tab — easy to miss):
+## Step 3 — Connect
 
-7. Open the app → **Policies** tab → **Edit**.
-8. Under **OAuth Flows and External Client App Enhancements**, select
-   **Enable Client Credentials Flow** and set the **Run As** user to any
-   admin user. Save.
-9. Open **Consumer Key and Secret**, copy the consumer key (Client Id) and
-   consumer secret (Client Secret), and keep them ready.
+In the Setup Assistant, paste the **Consumer Key** and **Consumer Secret** and
+click **Connect**. Run this as a System Administrator. The page then:
 
-> New OAuth apps take 5–10 minutes to propagate. If step 5 below fails with
-> `invalid_client_id`, wait and retry.
+1. Points the **DeploymentLens Self** Named Credential at this org's My Domain URL.
+2. Sets the **DeploymentLens Self EC** token endpoint to
+   `https://<your-my-domain>/services/oauth2/token`.
+3. Saves the key and secret on the **Admin** principal (Salesforce stores the
+   secret encrypted).
+4. Tests a Tooling API query.
 
-## Step 3 — Point the External Credential at this org
+A green **Connection** result means you are done — open the **DeploymentLens**
+tab.
 
-Setup → Named Credentials → **External Credentials** tab →
-**DeploymentLens Self EC** → **Edit**:
-
-1. Set the token endpoint (Identity Provider URL) to the value shown in the
-   DeploymentLens Setup screen: `https://<your-org-domain>/services/oauth2/token`
-2. Edit the **Admin** principal and paste the consumer key (Client Id) and
-   consumer secret (Client Secret) from Step 2.
-
-## Step 4 — Point the Named Credential at this org
-
-Setup → Named Credentials → **DeploymentLens Self** → **Edit**:
-
-1. Set **URL** to the org URL shown in the DeploymentLens Setup screen
-   (always `https://…my.salesforce.com`).
-
-> Never copy the URL from the browser address bar — that gives the
-> `.lightning.force.com` UI domain, which redirects API calls and breaks the
-> connection.
-
-## Step 5 — Test
-
-Click **Test connection** on the DeploymentLens Setup screen. On Success,
-open the **DeploymentLens** tab — you're done. Any failure includes a
-diagnosis; the table below has the full list.
+> New External Client Apps take 2–10 minutes to become active. If the test
+> reports `invalid_client_id`, wait and click **Test connection** again.
 
 ## Troubleshooting
 
+The Setup Assistant shows a fix with every failure. The common ones:
+
 | Symptom | Cause and fix |
 |---|---|
-| `invalid_grant: no client credentials user enabled` | No Run-As user on the External Client App. Policies tab → OAuth Policies → Client Credentials Flow → set Run As (Step 2.8). |
-| `invalid_client_id` | OAuth app still propagating — wait 5–10 minutes and retry. |
-| HTTP 302 / "Redirected to …" | Named Credential URL points at the wrong host (usually `.lightning.force.com`). Use the Setup screen's org URL (Step 4). |
-| HTTP 401 | Wrong consumer key/secret on the Admin principal, or Client Credentials Flow not enabled in the app's settings (Step 2.5). |
+| `invalid_client_id` | The app is still activating. Wait a few minutes, then click **Test connection**. |
+| `invalid_grant: no client credentials user enabled` | No Run-As user on the External Client App. Policies tab → OAuth Policies → set Run As (Step 2.6). |
+| HTTP 302 / "Redirected to …" | The Named Credential URL isn't this org's My Domain URL. Click **Connect** again. |
+| HTTP 401 every time | Wrong consumer key/secret, or Client Credentials Flow not enabled on both the app's Settings and Policies. Paste the key and secret and click **Connect** again. |
+| HTTP 401 that clears on refresh | The cached OAuth token went stale. DeploymentLens retries automatically; if it still shows, wait a few seconds and refresh. |
 | HTTP 403 | Run-As user lacks API Enabled or deploy-visibility permissions. |
-| "We couldn't access the credential(s)" | User is missing the DeploymentLens User permission set, or the Admin principal was never saved with a secret. |
+| "We couldn't access the credential(s)" | The user is missing the DeploymentLens User permission set, or no key and secret were saved. |
+| "Insufficient privileges" on Connect | Run setup as a System Administrator (Customize Application and Manage Named Credentials). |
 | Empty dashboard, no error | No deployments in the last ~30 days — Salesforce only retains recent deployment history. Deploy anything and refresh. |
 
 ## Notes and limits
@@ -131,6 +123,9 @@ diagnosis; the table below has the full list.
 - Each refresh consumes one API call against your org's allocations.
 - Very large deployments (10,000+ components) may exceed platform response
   limits on the drill-down view.
+- After a sandbox refresh the org URL changes: open the Setup Assistant and
+  click **Connect** again (paste the key and secret from the sandbox's app if
+  the test then reports a key error).
 
 ## Contributing
 

@@ -3,6 +3,8 @@
  * built from the Metadata REST API deployRequest "deployResult" payload.
  */
 public with sharing class DeploymentDetail {
+    private static final String MANIFEST_FILE_NAME = 'package.xml';
+
     @AuraEnabled public String id;
     @AuraEnabled public String status;
     @AuraEnabled public Boolean checkOnly;
@@ -15,6 +17,9 @@ public with sharing class DeploymentDetail {
     @AuraEnabled public List<TestResult> testSuccesses = new List<TestResult>();
     @AuraEnabled public List<TestResult> testFailures = new List<TestResult>();
 
+    /**
+     * @description One deployed component: a success or a failure.
+     */
     public class ComponentResult {
         @AuraEnabled public String componentType;
         @AuraEnabled public String fullName;
@@ -26,6 +31,9 @@ public with sharing class DeploymentDetail {
         @AuraEnabled public Boolean deleted;
     }
 
+    /**
+     * @description One Apex test method outcome.
+     */
     public class TestResult {
         @AuraEnabled public String apexClassName;
         @AuraEnabled public String methodName;
@@ -35,6 +43,11 @@ public with sharing class DeploymentDetail {
         @AuraEnabled public Decimal timeMs;
     }
 
+    /**
+     * @description Builds the drill-down from the Metadata REST API "deployResult" payload.
+     * @param mapDeployResult the deployResult object as an untyped map
+     * @return the deployment detail with component and test results
+     */
     public static DeploymentDetail fromDeployResult(Map<String, Object> mapDeployResult) {
         DeploymentDetail deploymentDetail = new DeploymentDetail();
         deploymentDetail.id = (String) mapDeployResult.get('id');
@@ -46,11 +59,15 @@ public with sharing class DeploymentDetail {
         deploymentDetail.numberTestErrors = toInteger(mapDeployResult.get('numberTestErrors'));
 
         Map<String, Object> mapDetails = (Map<String, Object>) mapDeployResult.get('details');
-        if (mapDetails == null) { return deploymentDetail; }
+        if (mapDetails == null) {
+            return deploymentDetail;
+        }
 
         for (Object successItem : asList(mapDetails.get('componentSuccesses'))) {
-            deploymentDetail.componentSuccesses.add(
-                toComponentResult((Map<String, Object>) successItem));
+            ComponentResult componentResult = toComponentResult((Map<String, Object>) successItem);
+            if (!isManifest(componentResult)) {
+                deploymentDetail.componentSuccesses.add(componentResult);
+            }
         }
         for (Object failureItem : asList(mapDetails.get('componentFailures'))) {
             deploymentDetail.componentFailures.add(
@@ -95,6 +112,13 @@ public with sharing class DeploymentDetail {
         testResult.timeMs = testTimeValue == null ? 0
             : Decimal.valueOf(String.valueOf(testTimeValue));
         return testResult;
+    }
+
+    // The Metadata API lists the deployment's package.xml as a success with no component type.
+    // It is the manifest, not a component, so it is left out of the component list.
+    private static Boolean isManifest(ComponentResult componentResult) {
+        return String.isBlank(componentResult.componentType)
+            && (componentResult.fullName == MANIFEST_FILE_NAME || componentResult.fileName == MANIFEST_FILE_NAME);
     }
 
     private static List<Object> asList(Object listValue) {

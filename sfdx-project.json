@@ -1,12 +1,12 @@
 {
   "packageDirectories": [
     {
-      "versionName": "ver 0.1",
-      "versionNumber": "0.1.1.NEXT",
+      "versionName": "ver 1.0",
+      "versionNumber": "1.0.0.NEXT",
       "path": "force-app",
       "default": true,
       "package": "DeploymentLens",
-      "versionDescription": ""
+      "versionDescription": "See inside your Salesforce deployments: component-level successes, failures and Apex test results. Read-only."
     }
   ],
   "name": "deploymentlens",
@@ -14,9 +14,11 @@
   "sfdcLoginUrl": "https://login.salesforce.com",
   "sourceApiVersion": "67.0",
   "packageAliases": {
-    "DeploymentLens": "0Hobm00000055ThCAI",
-    "DeploymentLens@0.1.0-1": "04tbm000000aXzxAAE",
-    "DeploymentLens@0.1.0-2": "04tbm000000d7RRAAY",
-    "DeploymentLens@0.1.1-1": "04tbm00000105K5AAI"
+    "DeploymentLens-Legacy": "0Hobm00000055ThCAI",
+    "DeploymentLens-Legacy@0.1.0-1": "04tbm000000aXzxAAE",
+    "DeploymentLens-Legacy@0.1.0-2": "04tbm000000d7RRAAY",
+    "DeploymentLens-Legacy@0.1.1-1": "04tbm00000105K5AAI",
+    "DeploymentLens": "0Hobm000000AOPFCA4",
+    "DeploymentLens@1.0.0-1": "04tbm0000017n0DAAQ"
   }
 }

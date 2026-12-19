@@ -73,19 +73,20 @@ export default class DeploymentList extends LightningElement {
             const data = this._searchId
                 ? await callApexWithRetry(findDeploymentById, { deploymentId: this._searchId })
                 : await callApexWithRetry(getRecentDeployments, { limitSize: parseInt(this._limitSize, 10) });
-            this.rows = (data || []).map((d) => ({
-                ...d,
-                deployType: d.checkOnly ? 'Validation' : 'Deploy',
-                componentProgress: `${d.componentsDeployed} / ${d.componentsTotal}`,
-                testProgress: `${d.testsCompleted} / ${d.testsTotal}`,
+            this.rows = (data || []).map((deployment) => ({
+                ...deployment,
+                deployType: deployment.checkOnly ? 'Validation' : 'Deploy',
+                componentProgress: `${deployment.componentsDeployed} / ${deployment.componentsTotal}`,
+                testProgress: `${deployment.testsCompleted} / ${deployment.testsTotal}`,
                 statusClass:
-                    d.status === 'Succeeded' ? 'slds-text-color_success'
-                    : d.status === 'Failed' ? 'slds-text-color_error'
+                    deployment.status === 'Succeeded' ? 'slds-text-color_success'
+                    : deployment.status === 'Failed' ? 'slds-text-color_error'
                     : ''
             }));
-        } catch (e) {
+        } catch (caughtError) {
             this.rows = [];
-            this.error = (e && e.body && e.body.message) || 'Unable to load deployments.';
+            this.error = (caughtError && caughtError.body && caughtError.body.message)
+                || 'Unable to load deployments.';
         } finally {
             this.isLoading = false;
         }
